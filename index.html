@@ -38,9 +38,30 @@ footer{text-align:center;color:#aaa0b5;font-size:11px;padding:25px}
 </nav>
 <script>
 const KEY='little-life-v1';
+const BACKUP_VERSION=1;
 const defaults={tasks:[],habits:['Английский язык','Чтение','Прогулка','Время для себя'],habitChecks:{},goals:[],events:[],entries:[],transactions:[],wishlist:[],study:[],relocation:[],notes:''};
-let data={...defaults,...JSON.parse(localStorage.getItem(KEY)||'{}')};let tab='home',sub='finance';
-function save(){localStorage.setItem(KEY,JSON.stringify(data));render()}
+function loadLocalData(){
+  try{
+    const raw=localStorage.getItem(KEY);
+    if(!raw)return structuredClone(defaults);
+    const parsed=JSON.parse(raw);
+    if(!parsed||typeof parsed!=='object'||Array.isArray(parsed))return structuredClone(defaults);
+    return {...structuredClone(defaults),...parsed};
+  }catch(error){
+    console.warn('Little Life: не удалось прочитать локальные данные',error);
+    return structuredClone(defaults);
+  }
+}
+let data=loadLocalData();let tab='home',sub='finance';
+function save(shouldRender=true){
+  try{
+    localStorage.setItem(KEY,JSON.stringify(data));
+    if(shouldRender)render();
+  }catch(error){
+    console.error('Little Life: ошибка локального сохранения',error);
+    alert('Не удалось сохранить данные на устройстве. Проверь свободное место и настройки Safari.');
+  }
+}
 function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 function dateKey(d=new Date()){return d.toISOString().slice(0,10)}
 function fmt(d){return new Date(d+'T12:00:00').toLocaleDateString('ru-RU',{day:'numeric',month:'long',year:'numeric'})}
@@ -57,17 +78,41 @@ function delRecord(k,i){data[k].splice(i,1);save()}
 function home(){let completed=data.tasks.filter(t=>t.done).length,total=data.tasks.length,pct=total?Math.round(completed/total*100):0;return `<div class="progress-card"><div class="progress-head"><span>Твой сегодняшний прогресс</span><span>${pct}%</span></div><div class="bar"><div class="fill" style="width:${pct}%"></div></div><div class="small">${completed} из ${total} задач выполнено</div></div><div class="section-title">Мой день ☁️</div><section class="card"><div class="row"><strong>Задачи</strong><span class="pill">${total} всего</span></div>${taskList()}<div class="addrow"><input id="newTask" placeholder="Добавить задачу..." onkeydown="if(event.key==='Enter')addTask()"><button class="primary" onclick="addTask()">+</button></div></section><div class="grid"><button class="tile" onclick="go('calendar')"><span class="emoji">📅</span><strong>Календарь</strong><small>Планы и события</small></button><button class="tile" onclick="go('habits')"><span class="emoji">🌱</span><strong>Привычки</strong><small>Маленькие шаги</small></button></div><section class="card" style="background:#f1edff"><strong style="color:var(--deep)">🐰 Напоминание от зайки</strong><p class="small">Необязательно успеть всё. Маленькие шаги тоже приближают тебя к мечте.</p></section>`}
 function calendar(){let now=new Date(),y=now.getFullYear(),m=now.getMonth(),first=new Date(y,m,1).getDay(),offset=(first+6)%7,days=new Date(y,m+1,0).getDate();let cells=Array.from({length:offset},()=>'<div></div>').concat(Array.from({length:days},(_,i)=>`<div class="day ${i+1===now.getDate()?'today':''}">${i+1}</div>`)).join('');return `<div class="section-title">Мой календарь 📅</div>${card(now.toLocaleDateString('ru-RU',{month:'long',year:'numeric'}),`<div class="week">${['Пн','Вт','Ср','Чт','Пт','Сб','Вс'].map(x=>`<div class="small" style="text-align:center">${x}</div>`).join('')}${cells}</div>`)}${card('Добавить событие',`${field('title','Название','Например, занятие английским')}${field('date','Дата','','date')}<button class="primary" onclick="addRecord('events',['title','date'])">Сохранить событие</button>`)}<div class="section-title">Мои события</div>${records('events')}`}
 function goals(){return `<div class="section-title">Мои большие цели ✨</div>${card('Новая цель',`${field('title','Название цели','Например, поступить в университет')}${field('description','Первый шаг','Что нужно сделать?')}${field('date','Желаемый срок','','date')}<button class="primary" onclick="addRecord('goals',['title','description','date'])">Добавить цель</button>`)}${records('goals')}`}
-function habits(){let key=dateKey();return `<div class="section-title">Мои привычки 🌱</div>${card('Сегодня',data.habits.map((h,i)=>`<div class="habit"><input type="checkbox" ${data.habitChecks[key+'_'+i]?'checked':''} onchange="data.habitChecks['${key}_${i}']=this.checked;localStorage.setItem(KEY,JSON.stringify(data))"><span>${esc(h)}</span></div>`).join('')+`<div class="small">${data.habits.filter((h,i)=>data.habitChecks[key+'_'+i]).length} из ${data.habits.length} выполнено</div>`)}${card('Добавить привычку',`<div class="addrow"><input id="habitName" placeholder="Новая привычка"><button class="primary" onclick="let v=document.getElementById('habitName').value.trim();if(v){data.habits.push(v);save()}">+</button></div>`)}`}
+function habits(){let key=dateKey();return `<div class="section-title">Мои привычки 🌱</div>${card('Сегодня',data.habits.map((h,i)=>`<div class="habit"><input type="checkbox" ${data.habitChecks[key+'_'+i]?'checked':''} onchange="data.habitChecks['${key}_${i}']=this.checked;save(false)"><span>${esc(h)}</span></div>`).join('')+`<div class="small">${data.habits.filter((h,i)=>data.habitChecks[key+'_'+i]).length} из ${data.habits.length} выполнено</div>`)}${card('Добавить привычку',`<div class="addrow"><input id="habitName" placeholder="Новая привычка"><button class="primary" onclick="let v=document.getElementById('habitName').value.trim();if(v){data.habits.push(v);save()}">+</button></div>`)}`}
 function finance(){let sum=data.transactions.reduce((a,x)=>a+(Number(x.amount)||0)*(x.kind==='Расход'?-1:1),0);return `<div class="section-title">Мои финансы 💜</div>${card('Баланс записей',`<div class="money">${sum.toLocaleString('ru-RU')} </div><div class="small">Сумма добавленных доходов минус расходов</div>`)}${card('Новая операция',`<div class="field"><label>Тип</label><select id="f_kind"><option>Расход</option><option>Доход</option></select></div>${field('amount','Сумма','0','number')}${field('title','Категория','Например, продукты')}${field('date','Дата','','date')}<button class="primary" onclick="addRecord('transactions',['kind','amount','title','date'])">Добавить</button>`)}${records('transactions')}`}
 function diary(){return `<div class="section-title">Мой дневник 📔</div>${card('Новая запись',`${field('title','Заголовок','Сегодня я...')}<div class="field"><label>Мои мысли</label><textarea id="f_description" placeholder="Можно записать всё, что хочется..."></textarea></div>${field('date','Дата','','date')}<button class="primary" onclick="addRecord('entries',['title','description','date'])">Сохранить запись</button>`)}${records('entries')}`}
 function wishlist(){return `<div class="section-title">Список желаний 🎀</div>${card('Добавить желание',`${field('title','Что хочется?','Название')}${field('description','Заметка','Почему это важно?')}<button class="primary" onclick="addRecord('wishlist',['title','description'])">Добавить</button>`)}${records('wishlist')}`}
 function study(){return `<div class="section-title">Учёба и языки 📚</div>${card('Добавить занятие или курс',`${field('title','Предмет / курс','Например, китайский язык')}${field('description','Следующий шаг','Что изучить?')}${field('date','Дата','','date')}<button class="primary" onclick="addRecord('study',['title','description','date'])">Добавить</button>`)}${records('study')}`}
 function relocation(){return `<div class="section-title">Мой переезд ✈️</div>${card('План подготовки',`${field('title','Задача','Например, проверить требования вуза')}${field('description','Подробности','Документы, сроки, ссылки')}${field('date','Срок','','date')}<button class="primary" onclick="addRecord('relocation',['title','description','date'])">Добавить этап</button>`)}${records('relocation')}`}
-function more(){return `<div class="section-title">Моё пространство 💜</div><div class="grid">${[['finance','💰','Финансы'],['study','📚','Учёба'],['relocation','🧳','Переезд'],['diary','📔','Дневник'],['wishlist','🎀','Желания']].map(x=>`<button class="tile" onclick="sub='${x[0]}';render()"><span class="emoji">${x[1]}</span><strong>${x[2]}</strong><small>Открыть раздел</small></button>`).join('')}</div>${card('Резервная копия',`<p class="small">Скачай файл со своими данными и сохрани его в надёжном месте.</p><button class="soft" onclick="backup()">Скачать резервную копию</button><div class="field"><label>Восстановить из файла</label><input type="file" accept="application/json" onchange="restore(event)"></div><button class="soft" onclick="if(confirm('Удалить все данные Little Life с этого устройства?')){localStorage.removeItem(KEY);location.reload()}">Очистить все данные</button>`)}`}
+function more(){return `<div class="section-title">Моё пространство 💜</div><div class="grid">${[['finance','💰','Финансы'],['study','📚','Учёба'],['relocation','🧳','Переезд'],['diary','📔','Дневник'],['wishlist','🎀','Желания']].map(x=>`<button class="tile" onclick="sub='${x[0]}';render()"><span class="emoji">${x[1]}</span><strong>${x[2]}</strong><small>Открыть раздел</small></button>`).join('')}</div>${card('Хранение данных на iPhone',`<p class="small">Твои записи сохраняются в локальном хранилище этого устройства. Они не отправляются на GitHub и не синхронизируются с другими устройствами.</p><p class="small"><strong>Совет:</strong> периодически создавай резервную копию.</p><button class="soft" onclick="backup()">Скачать резервную копию</button><div class="field"><label>Восстановить из файла</label><input type="file" accept="application/json" onchange="restore(event)"></div><button class="soft" onclick="if(confirm('Удалить все данные Little Life с этого устройства?')){localStorage.removeItem(KEY);location.reload()}">Очистить все данные</button>`)}`}
 function go(t){tab=t;sub='finance';document.querySelectorAll('.nav button').forEach(b=>b.classList.toggle('active',b.dataset.tab===t));render()}
 function render(){let views={home,calendar,goals,habits,more};let fn=tab==='more'&&sub!=='finance'?{finance,study,relocation,diary,wishlist}[sub]:views[tab]||home;document.getElementById('app').innerHTML=fn()}
-function backup(){let blob=new Blob([JSON.stringify(data,null,2)],{type:'application/json'}),a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='little-life-backup.json';a.click();URL.revokeObjectURL(a.href)}
-function restore(e){let f=e.target.files[0];if(!f)return;let r=new FileReader();r.onload=()=>{try{data={...defaults,...JSON.parse(r.result)};save();alert('Резервная копия восстановлена!')}catch{alert('Не удалось прочитать файл.')}};r.readAsText(f)}
+function backup(){
+  const payload={app:'Little Life',backupVersion:BACKUP_VERSION,createdAt:new Date().toISOString(),data};
+  const blob=new Blob([JSON.stringify(payload,null,2)],{type:'application/json'});
+  const url=URL.createObjectURL(blob),a=document.createElement('a');
+  a.href=url;a.download='little-life-backup-'+dateKey()+'.json';document.body.appendChild(a);a.click();a.remove();
+  setTimeout(()=>URL.revokeObjectURL(url),1000);
+}
+function restore(e){
+  const f=e.target.files&&e.target.files[0];if(!f)return;
+  const r=new FileReader();
+  r.onload=()=>{
+    try{
+      const parsed=JSON.parse(r.result);
+      const incoming=parsed&&parsed.app==='Little Life'&&parsed.data?parsed.data:parsed;
+      if(!incoming||typeof incoming!=='object'||Array.isArray(incoming))throw new Error('Некорректный формат');
+      const allowed=['tasks','habits','habitChecks','goals','events','entries','transactions','wishlist','study','relocation','notes'];
+      const clean={...structuredClone(defaults)};
+      for(const key of allowed)if(Object.prototype.hasOwnProperty.call(incoming,key))clean[key]=incoming[key];
+      if(!Array.isArray(clean.tasks)||!Array.isArray(clean.habits)||!clean.habitChecks||typeof clean.habitChecks!=='object')throw new Error('Повреждённые данные');
+      if(!confirm('Заменить текущие данные Little Life данными из резервной копии?'))return;
+      data=clean;save();alert('Резервная копия восстановлена!');
+    }catch(error){alert('Не удалось восстановить копию. Проверь, что выбран файл резервной копии Little Life.');}
+    finally{e.target.value='';}
+  };
+  r.onerror=()=>alert('Не удалось прочитать файл.');r.readAsText(f);
+}
 document.querySelectorAll('.nav button').forEach(b=>b.addEventListener('click',()=>go(b.dataset.tab)));
 render();
 if('serviceWorker' in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js').catch(()=>{}));
